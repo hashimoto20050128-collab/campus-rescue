@@ -1,0 +1,749 @@
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>緑陽大学 設備マップ</title>
+  
+  <!-- Webフォント -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Shippori+Mincho:wght@600;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+  
+  <!-- React & ReactDOM -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #1F3A24;
+      font-family: 'Zen Kaku Gothic New', sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef, useEffect } = React;
+
+    /* ────────────────────────────────────────────────────────────
+       アイコンコンポーネント（Lucide CDN ラッパー）
+       ─────────────────────────────────────────────────────────── */
+    const IconWrapper = ({ name, size = 24, color = "currentColor", strokeWidth = 2, style }) => {
+      const containerRef = useRef(null);
+      
+      useEffect(() => {
+        if (containerRef.current && window.lucide) {
+          containerRef.current.innerHTML = '';
+          const iconNode = document.createElement('i');
+          iconNode.setAttribute('data-lucide', name);
+          containerRef.current.appendChild(iconNode);
+          
+          window.lucide.createIcons({
+            attrs: {
+              width: size,
+              height: size,
+              stroke: color,
+              'stroke-width': strokeWidth,
+            },
+            root: containerRef.current
+          });
+        }
+      }, [name, size, color, strokeWidth]);
+
+      return <span ref={containerRef} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', ...style }}></span>;
+    };
+
+    const MapPin = (p) => <IconWrapper name="map-pin" {...p} />;
+    const ArrowLeft = (p) => <IconWrapper name="arrow-left" {...p} />;
+    const Camera = (p) => <IconWrapper name="camera" {...p} />;
+    const CheckCircle2 = (p) => <IconWrapper name="check-circle-2" {...p} />;
+    const AlertTriangle = (p) => <IconWrapper name="alert-triangle" {...p} />;
+    const X = (p) => <IconWrapper name="x" {...p} />;
+    const ChevronRight = (p) => <IconWrapper name="chevron-right" {...p} />;
+    const Clock = (p) => <IconWrapper name="clock" {...p} />;
+    const Lightbulb = (p) => <IconWrapper name="lightbulb" {...p} />;
+    const Printer = (p) => <IconWrapper name="printer" {...p} />;
+    const Trash2 = (p) => <IconWrapper name="trash-2" {...p} />;
+    const Megaphone = (p) => <IconWrapper name="megaphone" {...p} />;
+    const Package = (p) => <IconWrapper name="package" {...p} />;
+    const Bike = (p) => <IconWrapper name="bike" {...p} />;
+    const Armchair = (p) => <IconWrapper name="armchair" {...p} />;
+    const Bath = (p) => <IconWrapper name="bath" {...p} />;
+    const HeartPulse = (p) => <IconWrapper name="heart-pulse" {...p} />;
+    const ClipboardList = (p) => <IconWrapper name="clipboard-list" {...p} />;
+    const ImagePlus = (p) => <IconWrapper name="image-plus" {...p} />;
+    const Info = (p) => <IconWrapper name="info" {...p} />;
+    const Signal = (p) => <IconWrapper name="signal" {...p} />;
+    const Wifi = (p) => <IconWrapper name="wifi" {...p} />;
+    const BatteryFull = (p) => <IconWrapper name="battery-full" {...p} />;
+    const GraduationCap = (p) => <IconWrapper name="graduation-cap" {...p} />;
+    const ShieldCheck = (p) => <IconWrapper name="shield-check" {...p} />;
+    const LogOut = (p) => <IconWrapper name="log-out" {...p} />;
+    const Lock = (p) => <IconWrapper name="lock" {...p} />;
+    const User = (p) => <IconWrapper name="user" {...p} />;
+
+    /* ────────────────────────────────────────────────────────────
+       トークン：色 / タイプ
+       ─────────────────────────────────────────────────────────── */
+    const COLORS = {
+      ink: "#1E2A22",
+      inkSoft: "#4A5750",
+      stone: "#EDEFEA",
+      stoneDeep: "#E1E4DA",
+      paper: "#F7F8F4",
+      line: "#D7DBCE",
+      primary: "#2F5233",
+      primaryDeep: "#1F3A24",
+      primarySoft: "#DCE6DC",
+      amber: "#C97F1E",
+      amberSoft: "#F5E3C6",
+      brick: "#AE4636",
+      brickSoft: "#F2DAD4",
+      slate: "#3E5A78",
+      slateSoft: "#DCE4EC",
+    };
+
+    const STATUS = {
+      normal: { label: "正常", color: COLORS.primary, soft: COLORS.primarySoft },
+      reported: { label: "通報あり", color: COLORS.amber, soft: COLORS.amberSoft },
+      broken: { label: "故障中", color: COLORS.brick, soft: COLORS.brickSoft },
+    };
+
+    const PROGRESS = {
+      pending: { label: "未対応", color: COLORS.brick, soft: COLORS.brickSoft },
+      inProgress: { label: "対応中", color: COLORS.amber, soft: COLORS.amberSoft },
+      done: { label: "対応済み", color: COLORS.primary, soft: COLORS.primarySoft },
+    };
+    const PROGRESS_ORDER = ["pending", "inProgress", "done"];
+
+    const FONT_DISPLAY = "'Shippori Mincho', serif";
+    const FONT_BODY = "'Zen Kaku Gothic New', sans-serif";
+    const FONT_MONO = "'IBM Plex Mono', monospace";
+
+    /* ────────────────────────────────────────────────────────────
+       データ
+       ─────────────────────────────────────────────────────────── */
+    const INITIAL_FACILITIES = [
+      { id: "f1", name: "自動販売機", place: "三号館前", category: "自動販売機", icon: Package, x: 70, y: 20, desc: "飲料自動販売機。24時間利用可能。", lastCheck: "2026-06-02", reports: [] },
+      { id: "f2", name: "ベンチ", place: "中央広場", category: "ベンチ", icon: Armchair, x: 47, y: 47, desc: "屋外休憩用の木製ベンチ。4人掛け。", lastCheck: "2026-05-18", reports: [] },
+      { id: "f3", name: "トイレ", place: "図書館 1F", category: "トイレ", icon: Bath, x: 19, y: 33, desc: "男女共用。多目的トイレを併設。", lastCheck: "2026-06-20", reports: [ { id: "r1", date: "2026-07-10", type: "水漏れ", comment: "洗面台の下から水が漏れています。床が濡れていて滑りやすいです。", photo: null, progress: "pending" } ] },
+      { id: "f4", name: "掲示板", place: "正門前", category: "掲示板", icon: Megaphone, x: 50, y: 87, desc: "サークル・学内イベントの告知用掲示板。", lastCheck: "2026-04-30", reports: [] },
+      { id: "f5", name: "ゴミ箱", place: "体育館裏", category: "ゴミ箱", icon: Trash2, x: 79, y: 68, desc: "分別式ゴミ箱（燃える／燃えない／資源）。", lastCheck: "2026-06-15", reports: [ { id: "r2", date: "2026-07-08", type: "破損", comment: "資源ゴミ側のふたが取れかけていて、閉まらない状態です。", photo: null, progress: "inProgress" } ] },
+      { id: "f6", name: "印刷機", place: "学生ラウンジ", category: "印刷機", icon: Printer, x: 17, y: 60, desc: "学生証で利用できるコピー機・プリンター。", lastCheck: "2026-06-28", reports: [] },
+      { id: "f7", name: "AED", place: "本館エントランス", category: "AED", icon: HeartPulse, x: 47, y: 26, desc: "自動体外式除細動器。24時間アクセス可能。", lastCheck: "2026-06-01", reports: [] },
+      { id: "f8", name: "駐輪場", place: "西門", category: "駐輪場", icon: Bike, x: 8, y: 78, desc: "屋根付き駐輪スペース。約80台収容。", lastCheck: "2026-05-22", reports: [] },
+      { id: "f9", name: "街灯", place: "中庭", category: "街灯", icon: Lightbulb, x: 60, y: 53, desc: "中庭を照らす外灯。", lastCheck: "2026-06-11", reports: [ { id: "r3", date: "2026-07-05", type: "故障", comment: "夜になっても点灯しません。周辺が暗く足元が見えづらいです。", photo: null, progress: "pending" } ] },
+    ];
+
+    const ISSUE_TYPES = ["故障", "破損", "汚れ・落書き", "その他"];
+
+    function computeStatus(reports) {
+      if (reports.length === 0) return "normal";
+      const unresolved = reports.filter(r => r.progress !== "done");
+      if (unresolved.length === 0) return "normal";
+      const severe = unresolved.some(r => r.type === "故障" || r.type === "破損");
+      return severe ? "broken" : "reported";
+    }
+
+    function withStatus(facilities) {
+      return facilities.map(f => ({ ...f, status: computeStatus(f.reports) }));
+    }
+
+    /* ────────────────────────────────────────────────────────────
+       共通パーツ
+       ─────────────────────────────────────────────────────────── */
+    function StatusBadge({ status, small }) {
+      const s = STATUS[status];
+      return (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: s.soft, color: s.color, padding: small ? "3px 9px" : "5px 12px", borderRadius: 999, fontFamily: FONT_BODY, fontWeight: 700, fontSize: small ? 11 : 12.5, letterSpacing: "0.02em" }}>
+          <span style={{ width: 6, height: 6, borderRadius: 999, background: s.color }} />
+          {s.label}
+        </span>
+      );
+    }
+
+    function ProgressBadge({ progress, small }) {
+      const p = PROGRESS[progress];
+      return (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: p.soft, color: p.color, padding: small ? "3px 9px" : "5px 12px", borderRadius: 999, fontFamily: FONT_BODY, fontWeight: 700, fontSize: small ? 10.5 : 12, letterSpacing: "0.02em" }}>
+          <span style={{ width: 6, height: 6, borderRadius: 999, background: p.color }} />
+          {p.label}
+        </span>
+      );
+    }
+
+    function ModeBadge({ role }) {
+      const staff = role === "staff";
+      return (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: staff ? COLORS.slateSoft : COLORS.primarySoft, color: staff ? COLORS.slate : COLORS.primary, padding: "3px 10px", borderRadius: 999, fontFamily: FONT_BODY, fontWeight: 700, fontSize: 11 }}>
+          {staff ? <ShieldCheck size={11} /> : <GraduationCap size={11} />}
+          {staff ? "学校側モード" : "学生モード"}
+        </span>
+      );
+    }
+
+    function PhoneStatusBar() {
+      return (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 22px 4px", fontFamily: FONT_MONO, fontSize: 13, color: COLORS.ink, fontWeight: 500, flexShrink: 0 }}>
+          <span>9:41</span>
+          <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
+            <Signal size={13} strokeWidth={2.5} />
+            <Wifi size={13} strokeWidth={2.5} />
+            <BatteryFull size={15} strokeWidth={2.5} />
+          </div>
+        </div>
+      );
+    }
+
+    function ScreenHeader({ title, subtitle, onBack, right, badge }) {
+      return (
+        <div style={{ padding: "6px 18px 16px", flexShrink: 0, display: "flex", alignItems: "flex-start", gap: 10 }}>
+          {onBack && (
+            <button onClick={onBack} aria-label="戻る" style={{ width: 34, height: 34, borderRadius: 999, border: `1px solid ${COLORS.line}`, background: COLORS.paper, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 2, cursor: "pointer" }}>
+              <ArrowLeft size={16} color={COLORS.ink} />
+            </button>
+          )}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {badge && <div style={{ marginBottom: 6 }}>{badge}</div>}
+            <h1 style={{ margin: 0, fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 20, color: COLORS.ink, lineHeight: 1.3 }}>{title}</h1>
+            {subtitle && <p style={{ margin: "3px 0 0", fontFamily: FONT_BODY, fontSize: 13, color: COLORS.inkSoft }}>{subtitle}</p>}
+          </div>
+          {right}
+        </div>
+      );
+    }
+
+    function IconButton({ icon: IconComponent, onClick, label, badgeCount }) {
+      return (
+        <button onClick={onClick} aria-label={label} style={{ position: "relative", width: 34, height: 34, borderRadius: 999, border: `1px solid ${COLORS.line}`, background: COLORS.paper, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+          <IconComponent size={16} color={COLORS.ink} />
+          {!!badgeCount && (
+            <span style={{ position: "absolute", top: -4, right: -4, minWidth: 15, height: 15, borderRadius: 999, background: COLORS.brick, color: "#fff", fontSize: 9.5, fontFamily: FONT_MONO, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 3px" }}>{badgeCount}</span>
+          )}
+        </button>
+      );
+    }
+
+    /* ────────────────────────────────────────────────────────────
+       キャンパスマップ
+       ─────────────────────────────────────────────────────────── */
+    function CampusMapSvg() {
+      const building = { fill: COLORS.paper, stroke: COLORS.line };
+      const label = { fontFamily: FONT_BODY, fontSize: 3.3, fill: COLORS.inkSoft, fontWeight: 500 };
+      return (
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%">
+          <rect x="0" y="0" width="100" height="100" fill={COLORS.stone} />
+          <ellipse cx="48" cy="49" rx="21" ry="15" fill={COLORS.primarySoft} opacity="0.7" />
+          <path d="M50 100 L50 64 L18 64 L18 40 M50 64 L80 64 L80 40 M50 40 L50 15" stroke={COLORS.stoneDeep} strokeWidth="3.2" fill="none" />
+          <rect x="34" y="14" width="30" height="18" rx="1.5" {...building} strokeWidth="0.6" />
+          <text x="49" y="24.5" textAnchor="middle" style={label}>本館</text>
+          <rect x="6" y="20" width="22" height="17" rx="1.5" {...building} strokeWidth="0.6" />
+          <text x="17" y="30" textAnchor="middle" style={label}>図書館</text>
+          <rect x="60" y="8" width="26" height="15" rx="1.5" {...building} strokeWidth="0.6" />
+          <text x="73" y="17" textAnchor="middle" style={label}>三号館</text>
+          <rect x="4" y="52" width="24" height="16" rx="1.5" {...building} strokeWidth="0.6" />
+          <text x="16" y="61.5" textAnchor="middle" style={label}>学生会館</text>
+          <rect x="64" y="58" width="29" height="21" rx="1.5" {...building} strokeWidth="0.6" />
+          <text x="78.5" y="70" textAnchor="middle" style={label}>体育館</text>
+          {[[30,72],[66,30],[12,45],[88,55],[38,90],[62,90]].map(([cx,cy],i)=>(
+            <circle key={i} cx={cx} cy={cy} r="2.2" fill={COLORS.primary} opacity="0.35" />
+          ))}
+          <rect x="45" y="94" width="10" height="3.5" fill={COLORS.ink} opacity="0.6" />
+          <text x="50" y="93" textAnchor="middle" style={{ ...label, fontSize: 3 }}>正門</text>
+          <rect x="2" y="76" width="3.5" height="8" fill={COLORS.ink} opacity="0.6" />
+          <text x="9" y="81" textAnchor="middle" style={{ ...label, fontSize: 3 }}>西門</text>
+        </svg>
+      );
+    }
+
+    function PinMarker({ facility, onTap }) {
+      const s = STATUS[facility.status];
+      const IconComponent = facility.icon;
+      return (
+        <button onClick={() => onTap(facility)} aria-label={`${facility.name}（${facility.place}）: ${s.label}`} style={{ position: "absolute", left: `${facility.x}%`, top: `${facility.y}%`, transform: "translate(-50%, -100%)", background: "none", border: "none", padding: 0, cursor: "pointer", zIndex: facility.status !== "normal" ? 2 : 1 }}>
+          <div style={{ width: 32, height: 32, borderRadius: "50% 50% 50% 0", background: COLORS.paper, border: `2.5px solid ${s.color}`, transform: "rotate(-45deg)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 3px 6px rgba(30,42,34,0.22)" }}>
+            <div style={{ transform: "rotate(45deg)" }}>
+              <IconComponent size={14} color={s.color} strokeWidth={2.3} />
+            </div>
+          </div>
+          {facility.status !== "normal" && (
+            <span style={{ position: "absolute", top: -3, right: -3, width: 10, height: 10, borderRadius: 999, background: s.color, border: `1.5px solid ${COLORS.paper}` }} />
+          )}
+        </button>
+      );
+    }
+
+    /* ────────────────────────────────────────────────────────────
+       画面：ログイン
+       ─────────────────────────────────────────────────────────── */
+    function LoginScreen({ onLogin }) {
+      const [role, setRole] = useState("student");
+      const idLabel = role === "student" ? "学籍番号" : "職員番号";
+
+      return (
+        <div style={{ display: "flex", flexDirection: "column", height: "100%", padding: "28px 24px 24px" }}>
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+            <div style={{ width: 56, height: 56, borderRadius: 16, background: COLORS.primaryDeep, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 18 }}>
+              <MapPin size={26} color={COLORS.stone} strokeWidth={1.8} />
+            </div>
+            <h1 style={{ fontFamily: FONT_DISPLAY, fontSize: 24, color: COLORS.ink, margin: "0 0 4px", fontWeight: 700 }}>緑陽大学 設備マップ</h1>
+            <p style={{ fontFamily: FONT_BODY, fontSize: 13, color: COLORS.inkSoft, margin: "0 0 28px" }}>利用する立場を選んでログインしてください</p>
+
+            <div style={{ display: "flex", background: COLORS.paper, border: `1px solid ${COLORS.line}`, borderRadius: 12, padding: 4, marginBottom: 20 }}>
+              {[
+                { key: "student", label: "学生", icon: GraduationCap },
+                { key: "staff", label: "学校側", icon: ShieldCheck },
+              ].map(({ key, label, icon: IconComponent }) => (
+                <button key={key} onClick={() => setRole(key)} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px 0", borderRadius: 9, border: "none", cursor: "pointer", background: role === key ? COLORS.ink : "transparent", color: role === key ? "#fff" : COLORS.inkSoft, fontFamily: FONT_BODY, fontWeight: 700, fontSize: 13.5, transition: "background 0.15s" }}>
+                  <IconComponent size={15} /> {label}
+                </button>
+              ))}
+            </div>
+
+            <label style={{ fontFamily: FONT_BODY, fontSize: 12, fontWeight: 700, color: COLORS.ink, display: "block", marginBottom: 6 }}>{idLabel}</label>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, border: `1px solid ${COLORS.line}`, borderRadius: 10, padding: "11px 12px", marginBottom: 14, background: COLORS.paper }}>
+              <User size={15} color={COLORS.inkSoft} />
+              <input placeholder={role === "student" ? "例）24S1234" : "例）ST-0087"} style={{ border: "none", outline: "none", background: "transparent", fontFamily: FONT_MONO, fontSize: 13, color: COLORS.ink, flex: 1 }} />
+            </div>
+
+            <label style={{ fontFamily: FONT_BODY, fontSize: 12, fontWeight: 700, color: COLORS.ink, display: "block", marginBottom: 6 }}>パスワード</label>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, border: `1px solid ${COLORS.line}`, borderRadius: 10, padding: "11px 12px", marginBottom: 24, background: COLORS.paper }}>
+              <Lock size={15} color={COLORS.inkSoft} />
+              <input type="password" placeholder="••••••••" style={{ border: "none", outline: "none", background: "transparent", fontFamily: FONT_MONO, fontSize: 13, color: COLORS.ink, flex: 1 }} />
+            </div>
+
+            <button onClick={() => onLogin(role)} style={{ width: "100%", padding: "14px 0", borderRadius: 12, border: "none", background: COLORS.ink, color: "#fff", fontFamily: FONT_BODY, fontWeight: 700, fontSize: 14.5, cursor: "pointer" }}>
+              {role === "student" ? "学生としてログイン" : "学校側としてログイン"}
+            </button>
+            <p style={{ textAlign: "center", margin: "12px 0 0", fontFamily: FONT_BODY, fontSize: 11, color: COLORS.inkSoft, lineHeight: 1.6 }}>※プロトタイプのため、入力内容の照合は行われません</p>
+          </div>
+        </div>
+      );
+    }
+
+    /* ────────────────────────────────────────────────────────────
+       画面：マップ
+       ─────────────────────────────────────────────────────────── */
+    function MapScreen({ role, facilities, onSelect, onOpenReports, onLogout, reportBadgeCount }) {
+      const [filter, setFilter] = useState("all");
+      const brokenCount = facilities.filter(f => f.status === "broken").length;
+      const cats = ["all", ...Array.from(new Set(facilities.map(f => f.category)))];
+      const shown = filter === "all" ? facilities : facilities.filter(f => f.category === filter);
+
+      return (
+        <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+          <ScreenHeader
+            badge={<ModeBadge role={role} />}
+            title="緑陽大学 設備マップ"
+            subtitle="設備をタップすると詳細が見られます"
+            right={
+              <div style={{ display: "flex", gap: 7 }}>
+                <IconButton icon={ClipboardList} onClick={onOpenReports} label={role === "staff" ? "通報管理" : "通報履歴"} badgeCount={reportBadgeCount} />
+                <IconButton icon={LogOut} onClick={onLogout} label="ログアウト" />
+              </div>
+            }
+          />
+
+          {brokenCount > 0 && (
+            <div style={{ margin: "0 18px 12px", padding: "9px 12px", borderRadius: 10, background: COLORS.brickSoft, display: "flex", alignItems: "center", gap: 8 }}>
+              <AlertTriangle size={15} color={COLORS.brick} strokeWidth={2.3} style={{ flexShrink: 0 }} />
+              <span style={{ fontFamily: FONT_BODY, fontSize: 12.5, color: COLORS.ink, fontWeight: 500 }}>故障中の設備が {brokenCount} 件あります</span>
+            </div>
+          )}
+
+          <div style={{ display: "flex", gap: 7, padding: "0 18px 12px", overflowX: "auto", flexShrink: 0 }} className="hide-scrollbar">
+            {cats.map(c => (
+              <button key={c} onClick={() => setFilter(c)} style={{ flexShrink: 0, padding: "6px 13px", borderRadius: 999, fontFamily: FONT_BODY, fontSize: 12.5, fontWeight: 600, border: `1px solid ${filter === c ? COLORS.primary : COLORS.line}`, background: filter === c ? COLORS.primary : COLORS.paper, color: filter === c ? "#fff" : COLORS.inkSoft, cursor: "pointer", whiteSpace: "nowrap" }}>
+                {c === "all" ? "すべて" : c}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ flex: 1, position: "relative", margin: "0 14px 12px", borderRadius: 16, overflow: "hidden", border: `1px solid ${COLORS.line}` }}>
+            <CampusMapSvg />
+            {shown.map(f => <PinMarker key={f.id} facility={f} onTap={onSelect} />)}
+          </div>
+
+          <div style={{ flexShrink: 0, margin: "0 18px 20px", display: "flex", justifyContent: "space-around", padding: "10px 6px", borderRadius: 12, background: COLORS.paper, border: `1px solid ${COLORS.line}` }}>
+            {Object.entries(STATUS).map(([k, s]) => (
+              <div key={k} style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                <span style={{ width: 8, height: 8, borderRadius: 999, background: s.color }} />
+                <span style={{ fontFamily: FONT_BODY, fontSize: 11.5, color: COLORS.inkSoft }}>{s.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    /* ────────────────────────────────────────────────────────────
+       画面：設備詳細
+       ─────────────────────────────────────────────────────────── */
+    function DetailScreen({ role, facility, onBack, onReport, onOpenManage }) {
+      const IconComponent = facility.icon;
+      const isStaff = role === "staff";
+      return (
+        <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+          <ScreenHeader title="設備の詳細" onBack={onBack} />
+
+          <div style={{ flex: 1, overflowY: "auto", padding: "0 18px 24px" }}>
+            <div style={{ height: 132, borderRadius: 14, background: COLORS.primaryDeep, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16, position: "relative", overflow: "hidden" }}>
+              <div style={{ position: "absolute", inset: 0, opacity: 0.15, backgroundImage: `radial-gradient(${COLORS.stone} 1px, transparent 1px)`, backgroundSize: "10px 10px" }} />
+              <IconComponent size={46} color={COLORS.stone} strokeWidth={1.6} />
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
+              <div>
+                <h2 style={{ margin: 0, fontFamily: FONT_DISPLAY, fontSize: 22, color: COLORS.ink, fontWeight: 700 }}>{facility.name}</h2>
+                <p style={{ margin: "3px 0 0", fontFamily: FONT_BODY, fontSize: 13, color: COLORS.inkSoft }}>{facility.place}</p>
+              </div>
+              <StatusBadge status={facility.status} />
+            </div>
+
+            <p style={{ fontFamily: FONT_BODY, fontSize: 14, color: COLORS.ink, lineHeight: 1.7, margin: "14px 0" }}>{facility.desc}</p>
+
+            <div style={{ display: "flex", gap: 10, fontFamily: FONT_MONO, fontSize: 11.5, color: COLORS.inkSoft, marginBottom: 20, alignItems: "center" }}>
+              <Clock size={13} />
+              <span>最終点検日 {facility.lastCheck}</span>
+            </div>
+
+            {facility.reports.length > 0 && (
+              <div style={{ marginBottom: 20 }}>
+                <h3 style={{ fontFamily: FONT_BODY, fontSize: 13, fontWeight: 700, color: COLORS.ink, margin: "0 0 10px" }}>寄せられた通報（{facility.reports.length}件）</h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {facility.reports.map(r => {
+                    const Card = (
+                      <div style={{ background: COLORS.paper, border: `1px solid ${COLORS.line}`, borderRadius: 12, padding: 12, textAlign: "left", width: "100%", cursor: isStaff ? "pointer" : "default" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, gap: 8 }}>
+                          <span style={{ fontFamily: FONT_BODY, fontSize: 12, fontWeight: 700, color: COLORS.brick }}>{r.type}</span>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            <ProgressBadge progress={r.progress} small />
+                            {isStaff && <ChevronRight size={14} color={COLORS.inkSoft} />}
+                          </div>
+                        </div>
+                        <p style={{ margin: "0 0 6px", fontFamily: FONT_BODY, fontSize: 12.5, color: COLORS.inkSoft, lineHeight: 1.6 }}>{r.comment}</p>
+                        <span style={{ fontFamily: FONT_MONO, fontSize: 10.5, color: COLORS.inkSoft }}>{r.date}</span>
+                      </div>
+                    );
+                    return isStaff ? (
+                      <button key={r.id} onClick={() => onOpenManage(facility.id, r.id)} style={{ border: "none", background: "none", padding: 0 }}>{Card}</button>
+                    ) : (
+                      <div key={r.id}>{Card}</div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div style={{ flexShrink: 0, padding: "12px 18px 22px", background: `linear-gradient(180deg, transparent, ${COLORS.stone} 30%)` }}>
+            <button onClick={() => onReport(facility)} style={{ width: "100%", padding: "14px 0", borderRadius: 12, border: "none", background: COLORS.ink, color: "#fff", fontFamily: FONT_BODY, fontWeight: 700, fontSize: 14.5, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}>
+              <Camera size={17} /> 写真を投稿して不具合を報告する
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    /* ────────────────────────────────────────────────────────────
+       画面：通報フォーム
+       ─────────────────────────────────────────────────────────── */
+    function ReportScreen({ facility, onBack, onSubmit }) {
+      const [photo, setPhoto] = useState(null);
+      const [issueType, setIssueType] = useState(null);
+      const [comment, setComment] = useState("");
+      const fileRef = useRef(null);
+
+      const handleFile = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setPhoto({ name: file.name, url: URL.createObjectURL(file) });
+      };
+
+      const canSubmit = photo && issueType;
+
+      return (
+        <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+          <ScreenHeader title="不具合を報告" subtitle={`${facility.name}・${facility.place}`} onBack={onBack} />
+
+          <div style={{ flex: 1, overflowY: "auto", padding: "4px 18px 24px" }}>
+            <label style={{ fontFamily: FONT_BODY, fontSize: 12.5, fontWeight: 700, color: COLORS.ink, display: "block", marginBottom: 8 }}>写真を追加</label>
+            <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={handleFile} style={{ display: "none" }} />
+
+            {!photo ? (
+              <button onClick={() => fileRef.current?.click()} style={{ width: "100%", height: 160, borderRadius: 14, cursor: "pointer", border: `1.5px dashed ${COLORS.line}`, background: COLORS.paper, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                <ImagePlus size={26} color={COLORS.inkSoft} strokeWidth={1.6} />
+                <span style={{ fontFamily: FONT_BODY, fontSize: 12.5, color: COLORS.inkSoft }}>タップして写真を撮影・選択</span>
+              </button>
+            ) : (
+              <div style={{ position: "relative", width: "100%", height: 200, borderRadius: 14, overflow: "hidden" }}>
+                <img src={photo.url} alt="投稿する不具合の写真" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <button onClick={() => setPhoto(null)} aria-label="写真を削除" style={{ position: "absolute", top: 8, right: 8, width: 28, height: 28, borderRadius: 999, background: "rgba(30,42,34,0.65)", border: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+                  <X size={14} color="#fff" />
+                </button>
+              </div>
+            )}
+
+            <label style={{ fontFamily: FONT_BODY, fontSize: 12.5, fontWeight: 700, color: COLORS.ink, display: "block", margin: "22px 0 8px" }}>不具合の種類</label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {ISSUE_TYPES.map(t => (
+                <button key={t} onClick={() => setIssueType(t)} style={{ padding: "8px 14px", borderRadius: 999, cursor: "pointer", fontFamily: FONT_BODY, fontSize: 12.5, fontWeight: 600, border: `1px solid ${issueType === t ? COLORS.ink : COLORS.line}`, background: issueType === t ? COLORS.ink : COLORS.paper, color: issueType === t ? "#fff" : COLORS.ink }}>
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            <label style={{ fontFamily: FONT_BODY, fontSize: 12.5, fontWeight: 700, color: COLORS.ink, display: "block", margin: "22px 0 8px" }}>状況の詳細（任意）</label>
+            <textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="例：ボタンを押しても反応しません" rows={4} style={{ width: "100%", boxSizing: "border-box", borderRadius: 12, resize: "none", border: `1px solid ${COLORS.line}`, padding: 12, fontFamily: FONT_BODY, fontSize: 13, color: COLORS.ink, background: COLORS.paper }} />
+          </div>
+
+          <div style={{ flexShrink: 0, padding: "12px 18px 22px", background: `linear-gradient(180deg, transparent, ${COLORS.stone} 30%)` }}>
+            <button disabled={!canSubmit} onClick={() => onSubmit({ photo, issueType, comment })} style={{ width: "100%", padding: "14px 0", borderRadius: 12, border: "none", background: canSubmit ? COLORS.brick : COLORS.line, color: canSubmit ? "#fff" : COLORS.inkSoft, fontFamily: FONT_BODY, fontWeight: 700, fontSize: 14.5, cursor: canSubmit ? "pointer" : "not-allowed", transition: "background 0.15s" }}>
+              この内容で通報する
+            </button>
+            {!canSubmit && (
+              <p style={{ textAlign: "center", margin: "8px 0 0", fontFamily: FONT_BODY, fontSize: 11.5, color: COLORS.inkSoft }}>写真と不具合の種類を選択してください</p>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    /* ────────────────────────────────────────────────────────────
+       画面：完了
+       ─────────────────────────────────────────────────────────── */
+    function SuccessScreen({ facility, refId, onDone }) {
+      return (
+        <div style={{ display: "flex", flexDirection: "column", height: "100%", alignItems: "center", justifyContent: "center", padding: "0 28px", textAlign: "center" }}>
+          <div style={{ width: 68, height: 68, borderRadius: 999, background: COLORS.primarySoft, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 20 }}>
+            <CheckCircle2 size={34} color={COLORS.primary} strokeWidth={1.8} />
+          </div>
+          <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: 21, color: COLORS.ink, margin: "0 0 8px" }}>通報を受け付けました</h2>
+          <p style={{ fontFamily: FONT_BODY, fontSize: 13.5, color: COLORS.inkSoft, lineHeight: 1.7, margin: "0 0 18px" }}>
+            {facility.name}（{facility.place}）の不具合について、施設管理担当が内容を確認します。
+          </p>
+          <div style={{ fontFamily: FONT_MONO, fontSize: 12, color: COLORS.inkSoft, background: COLORS.paper, border: `1px solid ${COLORS.line}`, borderRadius: 999, padding: "6px 16px", marginBottom: 28 }}>
+            受付番号 {refId}
+          </div>
+          <button onClick={onDone} style={{ width: "100%", padding: "14px 0", borderRadius: 12, border: "none", background: COLORS.ink, color: "#fff", fontFamily: FONT_BODY, fontWeight: 700, fontSize: 14.5, cursor: "pointer" }}>
+            地図に戻る
+          </button>
+        </div>
+      );
+    }
+
+    /* ────────────────────────────────────────────────────────────
+       画面：通報一覧
+       ─────────────────────────────────────────────────────────── */
+    function ReportsScreen({ role, facilities, myReports, onBack, onOpenManage }) {
+      const isStaff = role === "staff";
+      const allReports = isStaff
+        ? facilities.flatMap(f => f.reports.map(r => ({ report: r, facility: f })))
+          .sort((a, b) => (a.report.progress === "done") - (b.report.progress === "done") || (a.report.date < b.report.date ? 1 : -1))
+        : [];
+      const items = isStaff ? allReports : myReports;
+
+      return (
+        <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+          <ScreenHeader title={isStaff ? "通報管理" : "通報履歴"} subtitle={isStaff ? "タップして対応状況を更新できます" : "あなたが送った通報の一覧"} onBack={onBack} />
+          <div style={{ flex: 1, overflowY: "auto", padding: "0 18px 24px" }}>
+            {items.length === 0 ? (
+              <div style={{ textAlign: "center", padding: "60px 20px" }}>
+                <Info size={28} color={COLORS.inkSoft} style={{ marginBottom: 10 }} />
+                <p style={{ fontFamily: FONT_BODY, fontSize: 13, color: COLORS.inkSoft, lineHeight: 1.7 }}>
+                  {isStaff ? "現在、通報はありません。" : "まだ通報はありません。設備の詳細画面から不具合を報告できます。"}
+                </p>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {isStaff
+                  ? allReports.map(({ report, facility }) => {
+                      const IconComponent = facility.icon;
+                      return (
+                        <button key={report.id} onClick={() => onOpenManage(facility.id, report.id)} style={{ display: "flex", gap: 12, background: COLORS.paper, textAlign: "left", border: `1px solid ${COLORS.line}`, borderRadius: 14, padding: 12, cursor: "pointer" }}>
+                          <div style={{ width: 46, height: 46, borderRadius: 10, background: COLORS.primaryDeep, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                            <IconComponent size={20} color={COLORS.stone} strokeWidth={1.7} />
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4, gap: 8 }}>
+                              <span style={{ fontFamily: FONT_BODY, fontWeight: 700, fontSize: 13.5, color: COLORS.ink }}>{facility.name}</span>
+                              <ProgressBadge progress={report.progress} small />
+                            </div>
+                            <p style={{ margin: "0 0 4px", fontFamily: FONT_BODY, fontSize: 11.5, color: COLORS.inkSoft }}>{facility.place}・{report.type}</p>
+                            <span style={{ fontFamily: FONT_MONO, fontSize: 10.5, color: COLORS.inkSoft }}>{report.date}</span>
+                          </div>
+                          <ChevronRight size={15} color={COLORS.inkSoft} style={{ flexShrink: 0, alignSelf: "center" }} />
+                        </button>
+                      );
+                    })
+                  : myReports.map(r => {
+                      const liveFacility = facilities.find(f => f.id === r.facilityId);
+                      const liveReport = liveFacility?.reports.find(rp => rp.id === r.reportId);
+                      return (
+                        <div key={r.refId} style={{ display: "flex", gap: 12, background: COLORS.paper, border: `1px solid ${COLORS.line}`, borderRadius: 14, padding: 12 }}>
+                          <img src={r.photo.url} alt="" style={{ width: 56, height: 56, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4, gap: 8 }}>
+                              <span style={{ fontFamily: FONT_BODY, fontWeight: 700, fontSize: 13.5, color: COLORS.ink }}>{r.facility.name}</span>
+                              {liveReport && <ProgressBadge progress={liveReport.progress} small />}
+                            </div>
+                            <p style={{ margin: "0 0 5px", fontFamily: FONT_BODY, fontSize: 11.5, color: COLORS.inkSoft }}>{r.facility.place}・{r.issueType}</p>
+                            <span style={{ fontFamily: FONT_MONO, fontSize: 10.5, color: COLORS.inkSoft }}>{r.refId}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    /* ────────────────────────────────────────────────────────────
+       画面：通報の管理（学校側専用）
+       ─────────────────────────────────────────────────────────── */
+    function ManageScreen({ facility, report, onBack, onUpdateProgress }) {
+      const IconComponent = facility.icon;
+      return (
+        <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+          <ScreenHeader title="通報の管理" subtitle={`${facility.name}・${facility.place}`} onBack={onBack} />
+          <div style={{ flex: 1, overflowY: "auto", padding: "0 18px 24px" }}>
+            {report.photo ? (
+              <img src={report.photo.url} alt="通報された写真" style={{ width: "100%", height: 160, objectFit: "cover", borderRadius: 14, marginBottom: 16 }} />
+            ) : (
+              <div style={{ height: 132, borderRadius: 14, background: COLORS.primaryDeep, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
+                <IconComponent size={42} color={COLORS.stone} strokeWidth={1.6} />
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <span style={{ fontFamily: FONT_BODY, fontSize: 15, fontWeight: 700, color: COLORS.brick }}>{report.type}</span>
+              <span style={{ fontFamily: FONT_MONO, fontSize: 11.5, color: COLORS.inkSoft }}>{report.date}</span>
+            </div>
+            <p style={{ fontFamily: FONT_BODY, fontSize: 13.5, color: COLORS.ink, lineHeight: 1.7, margin: "0 0 24px", background: COLORS.paper, border: `1px solid ${COLORS.line}`, borderRadius: 12, padding: 12 }}>
+              {report.comment}
+            </p>
+            <label style={{ fontFamily: FONT_BODY, fontSize: 12.5, fontWeight: 700, color: COLORS.ink, display: "block", marginBottom: 10 }}>対応状況</label>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {PROGRESS_ORDER.map(key => {
+                const p = PROGRESS[key];
+                const active = report.progress === key;
+                return (
+                  <button key={key} onClick={() => onUpdateProgress(facility.id, report.id, key)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderRadius: 12, cursor: "pointer", textAlign: "left", border: `1.5px solid ${active ? p.color : COLORS.line}`, background: active ? p.soft : COLORS.paper }}>
+                    <span style={{ width: 10, height: 10, borderRadius: 999, background: p.color, flexShrink: 0 }} />
+                    <span style={{ fontFamily: FONT_BODY, fontSize: 13.5, fontWeight: 700, color: COLORS.ink, flex: 1 }}>{p.label}</span>
+                    {active && <CheckCircle2 size={17} color={p.color} />}
+                  </button>
+                );
+              })}
+            </div>
+            <p style={{ margin: "12px 0 0", fontFamily: FONT_BODY, fontSize: 11, color: COLORS.inkSoft, lineHeight: 1.6 }}>タップすると即座に反映され、学生側の通報履歴にも表示されます。</p>
+          </div>
+        </div>
+      );
+    }
+
+    /* ────────────────────────────────────────────────────────────
+       ルート
+       ─────────────────────────────────────────────────────────── */
+    function CampusFacilityApp() {
+      const [rawFacilities, setRawFacilities] = useState(INITIAL_FACILITIES);
+      const [role, setRole] = useState(null);
+      const [screen, setScreen] = useState("login");
+      const [selected, setSelected] = useState(null);
+      const [myReports, setMyReports] = useState([]);
+      const [lastRef, setLastRef] = useState(null);
+      const [manageTarget, setManageTarget] = useState(null);
+
+      const facilities = withStatus(rawFacilities);
+
+      const handleLogin = (r) => { setRole(r); setScreen("map"); };
+      const handleLogout = () => { setRole(null); setScreen("login"); setSelected(null); setManageTarget(null); };
+
+      const goDetail = (f) => { setSelected(f); setScreen("detail"); };
+      const goReport = (f) => { setSelected(f); setScreen("report"); };
+      const openManage = (facilityId, reportId) => { setManageTarget({ facilityId, reportId }); setScreen("manage"); };
+
+      const submitReport = ({ photo, issueType, comment }) => {
+        const refId = "RPT-" + Math.floor(100000 + Math.random() * 900000);
+        const reportId = "r" + Date.now();
+        const newReport = {
+          id: reportId, date: new Date().toISOString().slice(0, 10),
+          type: issueType, comment: comment || "（詳細コメントなし）",
+          photo, progress: "pending",
+        };
+        setRawFacilities(prev => prev.map(f => f.id === selected.id ? { ...f, reports: [newReport, ...f.reports] } : f));
+        setMyReports(prev => [{ refId, facility: selected, facilityId: selected.id, reportId, issueType, photo }, ...prev]);
+        setLastRef(refId);
+        setScreen("success");
+      };
+
+      const updateProgress = (facilityId, reportId, progress) => {
+        setRawFacilities(prev => prev.map(f => f.id === facilityId
+          ? { ...f, reports: f.reports.map(r => r.id === reportId ? { ...r, progress } : r) }
+          : f
+        ));
+      };
+
+      const currentFacility = selected ? facilities.find(f => f.id === selected.id) : null;
+      const manageFacility = manageTarget ? facilities.find(f => f.id === manageTarget.facilityId) : null;
+      const manageReport = manageFacility ? manageFacility.reports.find(r => r.id === manageTarget.reportId) : null;
+      const pendingCount = facilities.flatMap(f => f.reports).filter(r => r.progress !== "done").length;
+
+      return (
+        <div style={{ minHeight: "100vh", background: COLORS.primaryDeep, display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", boxSizing: "border-box", backgroundImage: `radial-gradient(rgba(237,239,234,0.06) 1px, transparent 1px)`, backgroundSize: "16px 16px" }}>
+          <style>{`
+            * { box-sizing: border-box; }
+            button { font-family: inherit; }
+            textarea:focus, input:focus { outline: 2px solid ${COLORS.primary}; outline-offset: 1px; }
+            button:focus-visible { outline: 2px solid ${COLORS.primary}; outline-offset: 2px; }
+            .hide-scrollbar::-webkit-scrollbar { display: none; }
+            .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+            @keyframes screenIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+            .screen-in { animation: screenIn 0.22s ease-out; }
+          `}</style>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+            <span style={{ fontFamily: FONT_MONO, fontSize: 11, color: "rgba(237,239,234,0.55)", letterSpacing: "0.08em" }}>
+              CAMPUS FACILITY NAVI — PROTOTYPE
+            </span>
+            <div style={{ width: 375, height: 780, background: COLORS.ink, borderRadius: 46, padding: 12, boxShadow: "0 30px 60px rgba(0,0,0,0.45)" }}>
+              <div style={{ width: "100%", height: "100%", background: COLORS.stone, borderRadius: 34, overflow: "hidden", display: "flex", flexDirection: "column", position: "relative", fontFamily: FONT_BODY }}>
+                <div style={{ position: "absolute", top: 0, left: "50%", transform: "translateX(-50%)", width: 120, height: 24, background: COLORS.ink, borderRadius: "0 0 16px 16px", zIndex: 10 }} />
+                <PhoneStatusBar />
+                <div key={screen} className="screen-in" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+                  {screen === "login" && <LoginScreen onLogin={handleLogin} />}
+                  {screen === "map" && <MapScreen role={role} facilities={facilities} onSelect={goDetail} onOpenReports={() => setScreen("reports")} onLogout={handleLogout} reportBadgeCount={role === "staff" ? pendingCount : myReports.length} />}
+                  {screen === "detail" && currentFacility && <DetailScreen role={role} facility={currentFacility} onBack={() => setScreen("map")} onReport={goReport} onOpenManage={openManage} />}
+                  {screen === "report" && currentFacility && <ReportScreen facility={currentFacility} onBack={() => setScreen("detail")} onSubmit={submitReport} />}
+                  {screen === "success" && currentFacility && <SuccessScreen facility={currentFacility} refId={lastRef} onDone={() => setScreen("map")} />}
+                  {screen === "reports" && <ReportsScreen role={role} facilities={facilities} myReports={myReports} onBack={() => setScreen("map")} onOpenManage={openManage} />}
+                  {screen === "manage" && manageFacility && manageReport && <ManageScreen facility={manageFacility} report={manageReport} onBack={() => setScreen(selected ? "detail" : "reports")} onUpdateProgress={updateProgress} />}
+                </div>
+                <div style={{ flexShrink: 0, display: "flex", justifyContent: "center", padding: "8px 0 6px" }}>
+                  <div style={{ width: 120, height: 4.5, borderRadius: 999, background: COLORS.ink, opacity: 0.35 }} />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<CampusFacilityApp />);
+  </script>
+</body>
+</html>
+
+```
